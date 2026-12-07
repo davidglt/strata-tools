@@ -109,3 +109,64 @@ def sample_photo(tmp_path):
     img = Image.frombytes("RGB", (w, h), bytes(data))
     img.save(path)
     return path
+
+
+@pytest.fixture
+def marked_png(tmp_path):
+    """Worksheet-like raster: a wide title bar outside the header band, plus one isolated
+    logo caption inside it and a pair of marks that are not alone on their line."""
+    path = str(tmp_path / "worksheet.png")
+    w, h = 1600, 1200
+    img = Image.new("RGB", (w, h), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([100, 300, 1100, 348], fill=(20, 20, 20))          # title (must survive)
+    draw.rectangle([1250, 20, 1550, 50], fill=(90, 90, 90))           # isolated caption
+    draw.rectangle([200, 105, 1500, 133], fill=(30, 30, 30))          # wide line in band
+    draw.rectangle([600, 60, 632, 90], fill=(40, 40, 40))             # two marks together
+    draw.rectangle([820, 60, 852, 90], fill=(40, 40, 40))
+    img.save(path)
+    return path
+
+
+@pytest.fixture
+def image_dir(tmp_path):
+    """Folder with a few images for the band contact sheet."""
+    d = tmp_path / "imgs"
+    d.mkdir()
+    for i in range(4):
+        img = Image.new("RGB", (600, 400), (255, 255, 255))
+        ImageDraw.Draw(img).rectangle([20, 20, 200 + i * 40, 44], fill=(0, 0, 0))
+        img.save(str(d / f"sheet{i + 1}.png"))
+    return str(d)
+
+
+@pytest.fixture
+def null_font_pdf(tmp_path):
+    """Page whose font resource was nulled out: the classic CorelDRAW 'corrupt file' artifact."""
+    path = str(tmp_path / "nulled.pdf")
+    doc = fitz.open()
+    page = doc.new_page(width=100 * MM, height=100 * MM)
+    page.insert_text((10 * MM, 20 * MM), "Body text", fontsize=11)
+    page.clean_contents()
+    doc.xref_set_key(page.xref, "Resources/Font/F1", "null")
+    doc.save(path)
+    doc.close()
+    return path
+
+
+@pytest.fixture
+def pair_of_versions(tmp_path):
+    """Two documents identical except that page 3 of B lost its text layer."""
+    a_path = str(tmp_path / "v1.pdf")
+    b_path = str(tmp_path / "v2.pdf")
+    for path, drop in ((a_path, -1), (b_path, 2)):
+        doc = fitz.open()
+        for i in range(4):
+            page = doc.new_page(width=100 * MM, height=100 * MM)
+            if i == drop:
+                continue
+            page.insert_textbox(fitz.Rect(10 * MM, 10 * MM, 90 * MM, 90 * MM),
+                                f"Row content {i} unique words alpha{i} beta{i}", fontsize=11)
+        doc.save(path)
+        doc.close()
+    return a_path, b_path

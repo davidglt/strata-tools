@@ -10,7 +10,7 @@ from PIL import Image
 from conftest import MM, ROOT
 import pdf_print_mcp as suite
 
-EXPECTED_TOOLS = 17
+EXPECTED_TOOLS = 31
 
 
 def icc_profile_path():

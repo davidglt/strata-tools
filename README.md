@@ -4,12 +4,12 @@ Python MCP (*Model Context Protocol*) server that gives **Strata** automated **p
 
 ---
 
-## 🛠️ Tools included (17 functions)
+## 🛠️ Tools included (31 functions)
 
 ### 1. Prepress and auditing (*Preflight*)
-* **`inspect_print_pdf(pdf_path)`**: Reports exact sizes in millimeters (`MediaBox`, `TrimBox`, `BleedBox`), computes bleed margins, checks whether fonts are embedded, and calculates the effective resolution (DPI) and color space (`RGB` vs `CMYK`) of every image.
+* **`inspect_print_pdf(pdf_path)`**: Reports exact sizes in millimeters (`MediaBox`, `TrimBox`, `BleedBox`), computes bleed margins, checks whether fonts are embedded, and calculates the effective resolution (DPI) and color space (`RGB` vs `CMYK`) of every image. Also flags RGB operators in the content and fonts carrying a subset prefix.
 * **`extract_pdf_text(pdf_path)`**: Extracts all text from a PDF page by page for proofreading or data verification.
-* **`extract_pdf_images(pdf_path, output_dir)`**: Extracts every embedded image from a PDF at its native resolution into a folder.
+* **`extract_pdf_images(pdf_path, output_dir, placement_csv="")`**: Extracts every embedded image from a PDF at its native resolution into a folder, optionally writing a CSV with the page, the placement in mm and the effective DPI of each image.
 * **`check_overprint_and_rich_black(pdf_path, analyze_dpi=54)`**: Detects classic press failures: overprint operators (`/OP`, `/OPM`), white text over overprinted areas, type under 6 pt, rich black, and maximum ink coverage (TAC) per page, with a warning above 240 %.
 
 ### 2. PDF manipulation, bleed and imposition
@@ -33,10 +33,34 @@ Python MCP (*Model Context Protocol*) server that gives **Strata** automated **p
 
 ---
 
+### 5. Page rasterization and version comparison
+* **`render_pdf_pages(pdf_path, output_dir, dpi=150, start_page=1, end_page=0, grayscale=False)`**: Rasterizes pages to PNG so they can be reviewed visually (client proofs, leftover marks, layout checks).
+* **`compare_pdf_versions(pdf_a, pdf_b, output_dir, dpi=110, tolerance_pct=0.5, pixel_threshold=16, start_page=1, end_page=0)`**: Compares two versions page by page — pixel difference percentage plus words present in A and missing in B — and writes a side-by-side proof (A / B / difference map) for every flagged page. This is what catches content lost between revisions.
+
+### 6. Layout audit and inventory
+* **`inventory_pdf_images(pdf_path, output_csv="")`**: Full image inventory: page, placement in mm, **effective DPI at that placement**, colour space and how many pages reuse each xref, flagging placements under 300 DPI and RGB images.
+* **`extract_pdf_text_with_style(pdf_path, output_json="", min_fontsize=0.0)`**: Text together with font, size, colour and position in mm, plus the font/size table of the whole document, for rebuilding or auditing a layout.
+* **`check_layout_margins(pdf_path, left_mm=15, right_mm=15, top_mm=18, bottom_mm=18, multiple_of=0)`**: Verifies a layout spec: every text block and image inside the requested margins, uniform page size, and page count multiple of N (signature imposition).
+* **`audit_color_operations(pdf_path)`**: Lists the colour operators really used (CMYK tuples, RGB uses per page, gray) and the fonts with a subset prefix, to prove a file is CMYK-only and text is still editable.
+
+### 7. Removal of stray marks inside artwork (school / brand logos)
+* **`find_isolated_marks(image_path, top_band_pct=12, bottom_band_pct=88, max_width_pct=22, max_height_pct=3.5, ink_threshold=720, min_ink_px=80, isolation_pct=1.5)`**: Detects logo captions and symbol leftovers in the header/footer bands — small marks that are **alone on their line** — and returns the boxes without touching the file.
+* **`erase_image_region(input_image, output_image, box, box_units="px", mode="sample", ring=12, feather=1)`**: Removes a rectangle filling it with the median colour of the surrounding ring (or white/black), so no patch is visible on dark or light backgrounds.
+* **`erase_isolated_marks(input_image, output_image, …, expand_px=6, dry_run=False)`**: Detects and removes those marks in one call; `dry_run` reports the boxes first. Never targets titles or instructions, which have text next to them.
+* **`image_contact_sheet(input_dir, output_png, band="top", band_pct=12, rows=3, tile_width_px=520, label=True, max_side_px=8000)`**: Review montage of the top or bottom band of every image in a folder, labelled with the file name and capped at 8000 px so it can be opened.
+
+### 8. Prepress normalization, repair and font names
+* **`normalize_pdf_for_prepress(input_pdf, output_pdf, compatibility="1.6", pdf_settings="prepress", embed_all_fonts=True, subset_fonts=False, keep_color=True, auto_rotate=False)`**: Rewrites the PDF through Ghostscript into a plain, well-formed file that CorelDRAW accepts, **keeping text editable** (no outlining), colours untouched and fonts fully embedded; verifies page count and fonts afterwards.
+* **`repair_pdf(input_pdf, output_pdf, clean_contents=False)`**: Structural rebuild with garbage collection, reporting dangling resources (`null` font entries, broken references) that make editors claim the file is corrupt.
+* **`rename_pdf_font(input_pdf, output_pdf, old_name, new_name)`**: Renames an embedded font (dropping the subset prefix `AAAAAA+`, for instance) without touching resource dictionaries, and lists the resulting font names.
+* **`ocr_pdf_page(pdf_path, page=1, dpi=300, lang="")`**: Reads text from scanned or raster pages (activity sheets are usually images) with tesseract, for content verification when there is no text layer. Requires `pytesseract` plus the Tesseract binaries.
+
+---
+
 ## ⚙️ Requirements and installation
 
 1. **Python 3.12+** and the **`uv`** manager (recommended).
-2. **Ghostscript** (only needed for `outline_fonts_ghostscript`). The server resolves the executable per platform (`gswin64c` on Windows, `gs` on Linux/macOS):
+2. **Ghostscript** (needed for `outline_fonts_ghostscript` and `normalize_pdf_for_prepress`). The server resolves the executable per platform (`gswin64c` on Windows, `gs` on Linux/macOS):
    ```powershell
    winget install ArtifexSoftware.Ghostscript      # Windows
    ```
@@ -44,7 +68,8 @@ Python MCP (*Model Context Protocol*) server that gives **Strata** automated **p
    sudo apt-get install -y ghostscript             # Linux
    ```
 3. **ICC profiles** (optional, for `convert_image_to_cmyk_icc`): download profiles from printingindustry.org or from your supplier (e.g. `FOGRA39L.icc`) and pass the path as `profile_path`.
-4. **Install dependencies in `D:\strata\strata-tools`**:
+4. **Tesseract** (optional, only for `ocr_pdf_page`): `pip install pytesseract` plus the binaries — `winget install UB-Mannheim.TesseractOCR` on Windows, `apt-get install tesseract-ocr` on Linux. Without it the tool returns an install hint instead of failing.
+5. **Install dependencies in `D:\strata\strata-tools`**:
    ```powershell
    cd D:\strata\strata-tools
    uv add -r requirements.txt          # runtime
@@ -105,13 +130,33 @@ Add the following configuration to your model file (`C:\Users\<user>\AppData\Loc
   > *"Add 30 mm of mirror bleed to `D:\work\photo.jpg` at 300 DPI in CMYK and save it as `D:\work\banner_ready.tif`."*
 * **CMYK conversion with a profile:**
   > *"Convert `D:\work\photo.tif` to CMYK with `D:\icc\FOGRA39L.icc` in relative intent and save it as `D:\work\photo_fogra39.tif`."*
+* **Visual proof of every page:**
+  > *"Render pages 1-12 of `D:\work\book.pdf` at 120 DPI into `D:\work\proofs\` so I can review them."*
+* **Compare two revisions:**
+  > *"Compare `D:\work\dos_v3.pdf` with `D:\work\dos_v4.pdf` and tell me which pages lost content."*
+* **Image inventory:**
+  > *"List every image in `D:\work\unit.pdf` with its placement in mm and the DPI it actually prints at, and save the CSV to `D:\work\images.csv`."*
+* **Layout spec check:**
+  > *"Check `D:\work\unit_v5.pdf` against 15 mm side margins, 18 mm top and bottom, and a page count multiple of 4."*
+* **CMYK-only and editable text proof:**
+  > *"Audit the colour operators of `D:\work\unit_v5.pdf` and tell me whether anything is still RGB and whether fonts carry a subset prefix."*
+* **Remove a school logo caption from a scanned worksheet:**
+  > *"Dry-run `erase_isolated_marks` on `D:\work\activity.png`, show me the boxes, then erase them into `D:\work\activity_clean.png`."*
+* **Review leftover marks in a folder:**
+  > *"Build a top-band contact sheet of `D:\work\images\` into `D:\work\bands.png` so I can spot leftover logos."*
+* **Make CorelDRAW accept the file:**
+  > *"Normalize `D:\work\unit.pdf` into `D:\work\unit_press.pdf` keeping text editable and colours untouched, and check it opens cleanly."*
+* **Drop a subset font prefix:**
+  > *"Rename `AAAAAA+ComicSansMS` to `ComicSansMS` in `D:\work\unit.pdf` as `D:\work\unit_named.pdf`."*
+* **Read a scanned activity sheet:**
+  > *"OCR page 7 of `D:\work\scanned.pdf` and quote the instructions."*
 
 ---
 
 ## ✅ Tests and CI
 
-- `tests/` holds **31 tests** under `pytest`, run against documents and images generated inside each test (no artifacts are versioned).
-- Structure: `tests/conftest.py` (fixtures: multi-page PDF, single-page PDF, PDF with overprint, logo-like PNG and a gradient photo) plus two modules, `test_preflight_and_edit.py` and `test_images_and_catalog.py`.
+- `tests/` holds **53 tests** under `pytest`, run against documents and images generated inside each test (no artifacts are versioned).
+- Structure: `tests/conftest.py` (fixtures: multi-page PDF, single-page PDF, PDF with overprint, logo-like PNG, gradient photo, worksheet-like PNG with an isolated caption, image folder, PDF with a nulled font resource and a pair of document versions) plus three modules: `test_preflight_and_edit.py`, `test_images_and_catalog.py` and `test_extended_tools.py`.
 - Local run:
   ```powershell
   python -m pytest            # uses basetemp=.pytest_tmp
@@ -119,7 +164,7 @@ Add the following configuration to your model file (`C:\Users\<user>\AppData\Loc
   ```
 - Markers: `ghostscript` (skipped when no `gswin64c`/`gs` is on `PATH`) and `raster` (slow conversions and rasterization).
 - The colour-managed test with a real profile is skipped unless you set `PRINT_ICC_PROFILE` to a CMYK `.icc` file.
-- Three tests guard consistency with this document: the server exposes **17** tools, every tool name appears in the README, and the heading counter matches.
+- Three tests guard consistency with this document: the server exposes **31** tools, every tool name appears in the README, and the heading counter matches.
 - **GitHub Actions** (`.github/workflows/ci.yml`): `windows-latest` + `ubuntu-latest` matrix on Python 3.12, installs Ghostscript on each platform (`apt-get` / `winget`), runs `pip install -r requirements.txt -r requirements-dev.txt` and `python -m pytest -v --junitxml`, uploading the JUnit report as an artifact. Triggered on `push` to `main`, on `pull_request` and manually.
 
 ---
