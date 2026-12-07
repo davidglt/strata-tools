@@ -1,0 +1,6 @@
+mcp>=2.0.0
+pymupdf
+pillow
+vtracer
+segno
+reportlab
