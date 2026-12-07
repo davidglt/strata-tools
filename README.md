@@ -36,16 +36,19 @@ Servidor MCP (*Model Context Protocol*) desarrollado en Python para dotar a **St
 ## ⚙️ Requisitos e instalación
 
 1. **Python 3.12+** y gestor **`uv`** (recomendado).
-2. **Ghostscript para Windows** (necesario únicamente para `outline_fonts_ghostscript`):
+2. **Ghostscript** (necesario únicamente para `outline_fonts_ghostscript`). El servidor resuelve el ejecutable según el sistema (`gswin64c` en Windows, `gs` en Linux/macOS):
    ```powershell
-   winget install ArtifexSoftware.Ghostscript
+   winget install ArtifexSoftware.Ghostscript      # Windows
    ```
-   *(Asegúrate de que `gswin64c.exe` esté accesible en el `PATH` del sistema).*
+   ```bash
+   sudo apt-get install -y ghostscript             # Linux
+   ```
 3. **Perfiles ICC** (opcional, para `convert_image_to_cmyk_icc`): descarga perfiles de printingindustry.org o del propio proveedor (p. ej. `FOGRA39L.icc`) y pasa su ruta como `profile_path`.
 4. **Instalación de dependencias en `D:\strata\strata-tools`**:
    ```powershell
    cd D:\strata\strata-tools
-   uv add -r requirements.txt
+   uv add -r requirements.txt          # ejecución
+   uv add -r requirements-dev.txt      # tests (pytest)
    ```
 
 ---
@@ -105,6 +108,22 @@ Añade la siguiente configuración en el archivo de tu modelo (`C:\Users\<usuari
 
 ---
 
+## ✅ Tests y CI
+
+- `tests/` contiene **31 pruebas** con `pytest` sobre documentos e imágenes generados en cada test (no hay artefactos versionados).
+- Estructura: `tests/conftest.py` (fixtures: PDF multipágina, PDF de 1 página, PDF con sobreimpresión, PNG tipo logotipo y fotografía de degradado) y dos módulos, `test_preflight_and_edit.py` y `test_images_and_catalog.py`.
+- Ejecución local:
+  ```powershell
+  python -m pytest            # usa basetemp=.pytest_tmp
+  python -m pytest -m "not raster"   # evita rasterizar páginas
+  ```
+- Markers: `ghostscript` (se salta si no hay `gswin64c`/`gs` en el `PATH`) y `raster` (conversiones y rasterizados lentos).
+- El test de color management con perfil real se salta salvo que definas `PRINT_ICC_PROFILE` apuntando a un `.icc` CMYK.
+- Tres pruebas vigilan la coherencia con este documento: el servidor expone **17** herramientas, cada nombre aparece en el README y el contador del título coincide.
+- **GitHub Actions** (`.github/workflows/ci.yml`): matriz `windows-latest` + `ubuntu-latest` en Python 3.12, instala Ghostscript en cada plataforma (`apt-get` / `winget`), `pip install -r requirements.txt -r requirements-dev.txt` y `python -m pytest -v --junitxml`, subiendo el informe JUnit como artifact. Se dispara en `push` a `main`, en `pull_request` y de forma manual.
+
+---
+
 ## 📝 Mantenimiento de este documento
 
 Este `.md` es la **única documentación** del catálogo: no existe fichero `txt` de descripciones. Cuando se añada una herramienta nueva hay que actualizar a la vez:
@@ -113,3 +132,4 @@ Este `.md` es la **única documentación** del catálogo: no existe fichero `txt
 2. Este documento → entrada en su bloque (`1. Preflight`, `2. Imposición`, `3. Maquetado`, `4. Vectorización/imagen`) con firma, parámetros por defecto y un ejemplo de uso en el chat.
 3. El contador del título `## 🛠️ Herramientas incluidas (N funciones)`.
 4. `requirements.txt` si la nueva función necesita una librería adicional.
+5. `tests/` con al menos una prueba de la herramienta nueva (y su fixture en `conftest.py` si necesita insumos). Si cambia el número total de herramientas, actualiza `EXPECTED_TOOLS` en `tests/test_images_and_catalog.py`.

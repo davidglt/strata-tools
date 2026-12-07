@@ -22,6 +22,7 @@ pip-wheel-metadata/
 
 # --- Cachés de herramientas de desarrollo ---
 .pytest_cache/
+.pytest_tmp/
 .mypy_cache/
 .ruff_cache/
 .tox/
@@ -53,5 +54,5 @@ Desktop.ini
 .vscode/
 
 # --- Nota ---
-# requirements.txt, PDF_PRINT_MCP.MD y pdf_print_mcp.py SÍ se versionan.
+# requirements.txt, requirements-dev.txt, README.md, pdf_print_mcp.py y tests/ SÍ se versionan.
 # uv.lock tampoco se ignora (fija las versiones del entorno).

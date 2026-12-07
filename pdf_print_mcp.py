@@ -1,6 +1,7 @@
 import io
 import os
 import re
+import shutil
 import subprocess
 import fitz  # PyMuPDF
 from PIL import Image, ImageOps, ImageCms
@@ -16,6 +17,27 @@ MM_TO_PT = 2.834645669
 
 def _clean(path: str) -> str:
     return path.strip().strip('"').strip("'")
+
+
+def _graphics_state_text(doc, page) -> str:
+    """Page content streams plus the ExtGState dictionaries they reference, where the
+    overprint flags (/OP, /op, /OPM) are normally declared."""
+    parts = []
+    for xref in page.get_contents():
+        stream = doc.xref_stream(xref)
+        if stream:
+            parts.append(stream.decode("latin-1", errors="ignore"))
+
+    res_type, res_value = doc.xref_get_key(page.xref, "Resources/ExtGState")
+    if res_value:
+        if res_type == "dict":
+            parts.append(res_value)
+        for _, target in re.findall(r"/(\w+)\s+(\d+)\s+\d+\s+R", res_value):
+            obj = doc.xref_object(int(target), compressed=True)
+            if obj:
+                parts.append(obj)
+
+    return "\n".join(parts)
 
 
 # =====================================================================
@@ -217,14 +239,24 @@ def impose_nup_sheet(
         return f"Error imposing sheet: {type(e).__name__} - {str(e)}"
 
 
+def _ghostscript() -> str:
+    """Resolves the Ghostscript executable across platforms (Windows: gswin64c, Linux/macOS: gs)."""
+    for candidate in ("gswin64c", "gs", "gs-10.08.0", "gs-10", "ghostscript"):
+        found = shutil.which(candidate)
+        if found:
+            return candidate
+    raise FileNotFoundError("Ghostscript not found in PATH")
+
+
 @mcp.tool()
 def outline_fonts_ghostscript(input_pdf: str, output_pdf: str) -> str:
-    """Converts all fonts in a PDF to vector outlines using Ghostscript (gswin64c) to prevent missing font issues."""
+    """Converts all fonts in a PDF to vector outlines using Ghostscript (gswin64c on Windows, gs on Linux/macOS) to prevent missing font issues."""
     try:
         in_p = _clean(input_pdf)
         out_p = _clean(output_pdf)
+        exe = _ghostscript()
         cmd = [
-            "gswin64c",
+            exe,
             "-o", out_p,
             "-sDEVICE=pdfwrite",
             "-dNoOutputFonts",
@@ -233,10 +265,10 @@ def outline_fonts_ghostscript(input_pdf: str, output_pdf: str) -> str:
         ]
         res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode == 0:
-            return f"Fonts converted to vector outlines successfully -> {out_p}"
+            return f"Fonts converted to vector outlines successfully with {exe} -> {out_p}"
         return f"Ghostscript error: {res.stderr}"
     except FileNotFoundError:
-        return "Error: 'gswin64c' not found in system PATH. Please install Ghostscript for Windows."
+        return "Error: Ghostscript not found in PATH. On Windows install it with 'winget install ArtifexSoftware.Ghostscript' (gswin64c); on Linux with 'apt-get install ghostscript' (gs)."
     except Exception as e:
         return f"Error outlining fonts: {type(e).__name__} - {str(e)}"
 
@@ -245,28 +277,61 @@ def outline_fonts_ghostscript(input_pdf: str, output_pdf: str) -> str:
 # 3. VECTORIZATION, QR CODES & RASTER PREP
 # =====================================================================
 
+VTRACER_PARAMS = {
+    "hierarchical": "stacked",
+    "mode": "spline",
+    "filter_speckle": 4,
+    "layer_difference": 16,
+    "corner_threshold": 60,
+    "length_threshold": 4.0,
+    "max_iterations": 10,
+    "splice_threshold": 45,
+    "path_precision": 3,
+}
+
+
+def _vtracer_config(params: dict):
+    """Builds a vtracer Config keeping only the options the installed version accepts."""
+    accepted = {}
+    for key, value in params.items():
+        try:
+            vtracer.Config(**{key: value})
+            accepted[key] = value
+        except Exception:
+            continue
+    return vtracer.Config(**accepted)
+
+
 @mcp.tool()
 def vectorize_image_to_svg(input_image: str, output_svg: str, color_mode: str = "color") -> str:
     """Vectorizes a raster logo/artwork (PNG/JPG) into a clean scalable SVG. color_mode: 'color' or 'binary'."""
     try:
         in_p = _clean(input_image)
         out_p = _clean(output_svg)
-        vtracer.convert_image_to_svg_py(
-            in_p,
-            out_p,
-            colormode=color_mode,
-            hierarchical="stacked",
-            mode="spline",
-            filter_speckle=4,
-            color_precision=6,
-            layer_difference=16,
-            corner_threshold=60,
-            length_threshold=4.0,
-            max_iterations=10,
-            splice_threshold=45,
-            path_precision=3,
-        )
-        return f"Vectorized {in_p} into clean SVG -> {out_p}"
+        source = in_p
+        temp = None
+        params = dict(VTRACER_PARAMS)
+
+        if color_mode == "binary":
+            # vtracer 1.x ya no expone 'colormode': se umbraliza el raster a 2 colores
+            temp = os.path.join(os.path.dirname(out_p) or ".", f".bw_{os.path.basename(in_p)}")
+            Image.open(in_p).convert("L").point(lambda v: 255 if v > 128 else 0).save(temp)
+            source = temp
+            params["color_precision"] = 1
+            params["max_colors"] = 2
+        else:
+            params["color_precision"] = 6
+
+        try:
+            if hasattr(vtracer, "convert_image_to_svg_py"):  # vtracer < 1.0
+                vtracer.convert_image_to_svg_py(source, out_p, colormode=color_mode, **params)
+            else:  # vtracer >= 1.0 usa un Config explícito
+                vtracer.convert_file(source, out_p, _vtracer_config(params))
+        finally:
+            if temp and os.path.isfile(temp):
+                os.remove(temp)
+
+        return f"Vectorized {in_p} into clean SVG ({color_mode}) -> {out_p}"
     except Exception as e:
         return f"Error vectorizing image: {type(e).__name__} - {str(e)}"
 
@@ -660,8 +725,7 @@ def check_overprint_and_rich_black(pdf_path: str, analyze_dpi: int = 54) -> str:
         report = [f"File: {path}", f"Total pages: {len(doc)}\n"]
 
         for i, page in enumerate(doc):
-            streams = b"".join(doc.xref_stream(x) or b"" for x in page.get_contents())
-            text = streams.decode("latin-1", errors="ignore")
+            text = _graphics_state_text(doc, page)
 
             op_true = len(re.findall(r"/OP\s+true|/op\s+true", text))
             op_false = len(re.findall(r"/OP\s+false|/op\s+false", text))
