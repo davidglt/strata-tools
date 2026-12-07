@@ -313,7 +313,7 @@ def vectorize_image_to_svg(input_image: str, output_svg: str, color_mode: str = 
         params = dict(VTRACER_PARAMS)
 
         if color_mode == "binary":
-            # vtracer 1.x ya no expone 'colormode': se umbraliza el raster a 2 colores
+            # vtracer 1.x no longer exposes 'colormode': threshold the raster to 2 colors
             temp = os.path.join(os.path.dirname(out_p) or ".", f".bw_{os.path.basename(in_p)}")
             Image.open(in_p).convert("L").point(lambda v: 255 if v > 128 else 0).save(temp)
             source = temp
@@ -325,7 +325,7 @@ def vectorize_image_to_svg(input_image: str, output_svg: str, color_mode: str = 
         try:
             if hasattr(vtracer, "convert_image_to_svg_py"):  # vtracer < 1.0
                 vtracer.convert_image_to_svg_py(source, out_p, colormode=color_mode, **params)
-            else:  # vtracer >= 1.0 usa un Config explícito
+            else:  # vtracer >= 1.0 needs an explicit Config
                 vtracer.convert_file(source, out_p, _vtracer_config(params))
         finally:
             if temp and os.path.isfile(temp):

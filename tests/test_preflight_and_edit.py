@@ -5,7 +5,7 @@ import os
 import fitz
 import pytest
 
-from conftest import MM, PT_MM, ghostscript_available
+from conftest import BODY_TEXT, MM, PT_MM, TITLE_TEXT, ghostscript_available
 import pdf_print_mcp as suite
 
 
@@ -24,8 +24,8 @@ def test_inspect_print_pdf_reports_size_and_boxes(sample_pdf):
     assert "--- PAGE 6 ---" in report
 
 
-def test_inspect_flags_low_res_and_rgb_images(tmp_path, sample_png):
-    path = str(tmp_path / "con_imagen.pdf")
+def test_inspect_flags_embedded_images(tmp_path, sample_png):
+    path = str(tmp_path / "with_image.pdf")
     doc = fitz.open()
     page = doc.new_page(width=100 * MM, height=60 * MM)
     page.insert_image(fitz.Rect(10 * MM, 10 * MM, 90 * MM, 50 * MM), filename=sample_png)
@@ -40,19 +40,19 @@ def test_inspect_flags_low_res_and_rgb_images(tmp_path, sample_png):
 def test_extract_pdf_text_reads_text_layer(sample_pdf):
     text = suite.extract_pdf_text(sample_pdf)
     assert "=== PAGE 1 ===" in text
-    assert "Titulo pagina 0" in text
-    assert "Cuerpo de prueba" in text
+    assert f"{TITLE_TEXT} 0" in text
+    assert BODY_TEXT.strip() in text
 
 
 def test_extract_pdf_images_writes_files(tmp_path, sample_png):
-    pdf = str(tmp_path / "con_imagen.pdf")
+    pdf = str(tmp_path / "with_image.pdf")
     doc = fitz.open()
     page = doc.new_page(width=100 * MM, height=60 * MM)
     page.insert_image(fitz.Rect(5 * MM, 5 * MM, 95 * MM, 55 * MM), filename=sample_png)
     doc.save(pdf)
     doc.close()
 
-    out_dir = str(tmp_path / "imgenes")
+    out_dir = str(tmp_path / "images")
     result = suite.extract_pdf_images(pdf, out_dir)
     assert "extracted 1 unique images" in result
     files = os.listdir(out_dir)
@@ -76,7 +76,7 @@ def test_overprint_check_reports_rich_black_and_tac(sample_pdf):
 # ---------------------------------------------------------------- merge / split
 
 def test_merge_pdfs(sample_pdf, single_page_pdf, tmp_path):
-    out = str(tmp_path / "unido.pdf")
+    out = str(tmp_path / "merged.pdf")
     result = suite.merge_pdfs([sample_pdf, single_page_pdf], out)
     assert "Merged 2 PDFs" in result
     with fitz.open(out) as doc:
@@ -84,19 +84,19 @@ def test_merge_pdfs(sample_pdf, single_page_pdf, tmp_path):
 
 
 def test_split_pdf_extracts_range(sample_pdf, tmp_path):
-    out = str(tmp_path / "rango.pdf")
+    out = str(tmp_path / "range.pdf")
     result = suite.split_pdf(sample_pdf, 2, 4, out)
     assert "Saved pages 2 to 4" in result
     with fitz.open(out) as doc:
         assert len(doc) == 3
-        assert "Titulo pagina 1" in doc[0].get_text()
+        assert f"{TITLE_TEXT} 1" in doc[0].get_text()
 
 
 # ---------------------------------------------------------------- bleed / marks
 
 @pytest.mark.raster
 def test_add_bleed_to_pdf_sets_trim_and_bleed_boxes(sample_pdf, tmp_path):
-    out = str(tmp_path / "sangrado.pdf")
+    out = str(tmp_path / "bleed.pdf")
     result = suite.add_bleed_to_pdf(sample_pdf, out, bleed_mm=3.0, render_dpi=150)
     assert "Added 3.0 mm mirror bleed to 6 page(s)" in result
     with fitz.open(out) as doc:
@@ -108,7 +108,7 @@ def test_add_bleed_to_pdf_sets_trim_and_bleed_boxes(sample_pdf, tmp_path):
 
 
 def test_set_trim_and_crop_marks_enlarges_sheet(sample_pdf, tmp_path):
-    out = str(tmp_path / "marcas.pdf")
+    out = str(tmp_path / "marks.pdf")
     result = suite.set_trim_and_crop_marks(sample_pdf, out, bleed_mm=3.0, mark_len_mm=5.0, mark_gap_mm=3.0)
     assert "Crop marks added on 6 page(s)" in result
     with fitz.open(out) as doc:
@@ -122,7 +122,7 @@ def test_set_trim_and_crop_marks_enlarges_sheet(sample_pdf, tmp_path):
 # ---------------------------------------------------------------- imposition
 
 def test_impose_nup_sheet_fills_sra3(single_page_pdf, tmp_path):
-    out = str(tmp_path / "pliego.pdf")
+    out = str(tmp_path / "sheet.pdf")
     result = suite.impose_nup_sheet(single_page_pdf, out, gap_mm=4.0)
     assert "onto 320.0x450.0mm sheet" in result
     with fitz.open(out) as doc:
@@ -131,36 +131,36 @@ def test_impose_nup_sheet_fills_sra3(single_page_pdf, tmp_path):
 
 
 def test_impose_nup_sheet_rejects_oversized_item(single_page_pdf, tmp_path):
-    out = str(tmp_path / "pliego_erroneo.pdf")
+    out = str(tmp_path / "sheet_invalid.pdf")
     result = suite.impose_nup_sheet(single_page_pdf, out, sheet_width_mm=60.0, sheet_height_mm=60.0)
     assert result.startswith("Error:")
 
 
 def test_impose_booklet_saddle_page_order(sample_pdf, tmp_path):
-    out = str(tmp_path / "revista.pdf")
+    out = str(tmp_path / "booklet.pdf")
     result = suite.impose_booklet_saddle(sample_pdf, out)
     assert "padded to 8 on 2 sheet(s)" in result
     with fitz.open(out) as doc:
         assert len(doc) == 4
         faces = [doc[i].get_text() for i in range(4)]
-        # cara exterior: página 1 a la derecha, página 8 en blanco a la izquierda
-        assert "Titulo pagina 0" in faces[0]
-        assert faces[0].count("Titulo") == 1
-        # cara interior: página 2 y página 7 en blanco
-        assert "Titulo pagina 1" in faces[1]
-        # segundo pliego: (6, 3) y (4, 5)
-        assert "Titulo pagina 5" in faces[2] and "Titulo pagina 2" in faces[2]
-        assert "Titulo pagina 3" in faces[3] and "Titulo pagina 4" in faces[3]
+        # outer sheet: page 1 on the right, page 8 blank on the left
+        assert f"{TITLE_TEXT} 0" in faces[0]
+        assert faces[0].count(TITLE_TEXT) == 1
+        # inner face: page 2 plus a blank page 7
+        assert f"{TITLE_TEXT} 1" in faces[1]
+        # second sheet: (6, 3) and (4, 5)
+        assert f"{TITLE_TEXT} 5" in faces[2] and f"{TITLE_TEXT} 2" in faces[2]
+        assert f"{TITLE_TEXT} 3" in faces[3] and f"{TITLE_TEXT} 4" in faces[3]
 
 
 def test_impose_booklet_needs_two_pages(single_page_pdf, tmp_path):
-    result = suite.impose_booklet_saddle(single_page_pdf, str(tmp_path / "no.pdf"))
+    result = suite.impose_booklet_saddle(single_page_pdf, str(tmp_path / "invalid.pdf"))
     assert result.startswith("Error:")
 
 
 @pytest.mark.raster
 def test_make_proof_contact_sheet_labels_pages(sample_pdf, tmp_path):
-    out = str(tmp_path / "prueba.pdf")
+    out = str(tmp_path / "proof.pdf")
     result = suite.make_proof_contact_sheet(sample_pdf, out, cols=3, rows=2)
     assert "Proof sheet with 6 pages" in result
     with fitz.open(out) as doc:
@@ -173,34 +173,34 @@ def test_make_proof_contact_sheet_labels_pages(sample_pdf, tmp_path):
 # ---------------------------------------------------------------- layout / ghostscript
 
 def test_render_html_to_pdf_paginates(tmp_path):
-    short = str(tmp_path / "corto.pdf")
-    assert "Generated 1 page(s)" in suite.render_html_to_pdf("<h1>Folleto</h1><p>Hola</p>", short, 210, 297, 10)
+    short = str(tmp_path / "short.pdf")
+    assert "Generated 1 page(s)" in suite.render_html_to_pdf("<h1>Flyer</h1><p>Hello</p>", short, 210, 297, 10)
     with fitz.open(short) as doc:
         assert page_mm(doc[0]) == (210.0, 297.0)
-        assert "Folleto" in doc[0].get_text()
+        assert "Flyer" in doc[0].get_text()
 
-    largo = str(tmp_path / "largo.pdf")
-    body = "<h2>Seccion</h2><p>" + ("texto de catalogo " * 60 + "</p><p>" * 40)
-    assert "Generated " in suite.render_html_to_pdf(body, largo, 148, 210, 8)
-    with fitz.open(largo) as doc:
+    long_doc = str(tmp_path / "long.pdf")
+    body = "<h2>Section</h2><p>" + ("catalog copy " * 70 + "</p><p>" * 40)
+    assert "Generated " in suite.render_html_to_pdf(body, long_doc, 148, 210, 8)
+    with fitz.open(long_doc) as doc:
         assert len(doc) > 1
 
 
 def test_render_html_to_pdf_respects_margins(tmp_path):
-    out = str(tmp_path / "margenes.pdf")
-    suite.render_html_to_pdf("<p>Margen lateral</p>", out, 210, 297, 25)
+    out = str(tmp_path / "margins.pdf")
+    suite.render_html_to_pdf("<p>Side margin</p>", out, 210, 297, 25)
     with fitz.open(out) as doc:
         blocks = doc[0].get_text("blocks")
-        assert blocks, "el contenido debe renderizarse"
+        assert blocks, "the markup must render some text"
         x0_mm = blocks[0][0] * PT_MM
-        assert 24.5 <= x0_mm <= 32.0, f"el margen de 25 mm no se respetó (x0={x0_mm:.1f} mm)"
+        assert 24.5 <= x0_mm <= 32.0, f"the 25 mm margin was not honored (x0={x0_mm:.1f} mm)"
 
 
 @pytest.mark.ghostscript
 def test_outline_fonts_ghostscript_removes_fonts(sample_pdf, tmp_path):
     if not ghostscript_available():
         pytest.skip("Ghostscript (gswin64c / gs) is not installed on this runner")
-    out = str(tmp_path / "curvas.pdf")
+    out = str(tmp_path / "outlined.pdf")
     result = suite.outline_fonts_ghostscript(sample_pdf, out)
     assert "Fonts converted to vector outlines successfully" in result
     with fitz.open(out) as doc:
@@ -209,6 +209,6 @@ def test_outline_fonts_ghostscript_removes_fonts(sample_pdf, tmp_path):
 
 
 def test_error_messages_are_captured_for_missing_files(tmp_path):
-    missing = os.path.join(str(tmp_path), "no_existe.pdf")
+    missing = os.path.join(str(tmp_path), "missing.pdf")
     assert suite.inspect_print_pdf(missing).startswith("Error inspecting PDF")
     assert suite.split_pdf(missing, 1, 2, str(tmp_path / "out.pdf")).startswith("Error splitting PDF")

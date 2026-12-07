@@ -43,19 +43,19 @@ def test_vectorize_image_to_svg_produces_svg(sample_png, tmp_path):
     assert "<path" in content
 
 
-def test_generate_vector_qr_svg(sample_png, tmp_path):
+def test_generate_vector_qr_svg(tmp_path):
     out = str(tmp_path / "qr.svg")
-    assert "Vector QR code generated" in suite.generate_vector_qr("https://miimprenta.es", out)
+    assert "Vector QR code generated" in suite.generate_vector_qr("https://myprintshop.com", out)
     with open(out, "r", encoding="utf-8") as fh:
         assert "<svg" in fh.read()
 
 
 def test_generate_vector_qr_pdf_is_vector(tmp_path):
     out = str(tmp_path / "qr.pdf")
-    assert "Vector QR code generated" in suite.generate_vector_qr("https://miimprenta.es", out, 2)
+    assert "Vector QR code generated" in suite.generate_vector_qr("https://myprintshop.com", out, 2)
     with fitz.open(out) as doc:
         assert len(doc) == 1
-        assert doc[0].get_images() == []  # vectorial, no rasterizado
+        assert doc[0].get_images() == []  # vector output, not rasterized
         assert len(doc[0].get_drawings()) > 0
 
 
@@ -63,7 +63,7 @@ def test_generate_vector_qr_pdf_is_vector(tmp_path):
 
 @pytest.mark.raster
 def test_prepare_image_for_print_mirror_bleed_grows(sample_photo, tmp_path):
-    out = str(tmp_path / "lona.tif")
+    out = str(tmp_path / "banner.tif")
     info = suite.prepare_image_for_print(sample_photo, out, target_dpi=150, mirror_bleed_mm=20.0)
     assert "Max physical print size at 150 DPI" in info
     assert "Added 20.0mm" in info
@@ -101,14 +101,14 @@ def test_convert_image_to_cmyk_icc_with_profile(sample_photo, tmp_path):
     profile = icc_profile_path()
     if not profile:
         pytest.skip("No ICC CMYK profile available (set PRINT_ICC_PROFILE to run this test)")
-    out = str(tmp_path / "perfilado.tif")
+    out = str(tmp_path / "profiled.tif")
     msg = suite.convert_image_to_cmyk_icc(sample_photo, out, profile, "relative", 150)
     assert "ICC profile" in msg
     assert Image.open(out).mode == "CMYK"
 
 
 def test_color_tools_report_errors_for_missing_input(tmp_path):
-    missing = os.path.join(str(tmp_path), "no_existe.png")
+    missing = os.path.join(str(tmp_path), "missing.png")
     assert suite.convert_image_to_cmyk_icc(missing, str(tmp_path / "x.tif")).startswith("Error")
     assert suite.vectorize_image_to_svg(missing, str(tmp_path / "x.svg")).startswith("Error")
 
@@ -127,10 +127,10 @@ def test_every_tool_is_documented_in_readme():
         doc = fh.read()
     tools = asyncio.run(suite.mcp.list_tools())
     undocumented = [t.name for t in tools if f"`{t.name}(" not in doc]
-    assert not undocumented, f"Herramientas sin documentar en README.md: {undocumented}"
+    assert not undocumented, f"Tools missing from README.md: {undocumented}"
 
 
 def test_readme_tool_counter_matches_server():
     with open(os.path.join(ROOT, "README.md"), "r", encoding="utf-8") as fh:
         doc = fh.read()
-    assert f"Herramientas incluidas ({EXPECTED_TOOLS} funciones)" in doc
+    assert f"Tools included ({EXPECTED_TOOLS} functions)" in doc

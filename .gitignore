@@ -1,18 +1,18 @@
-# --- Entorno virtual (venv local en D:\strata\strata-tools\.venv) ---
+# --- Local virtual environment (venv at D:\strata\strata-tools\.venv) ---
 .venv/
 venv/
 env/
 ENV/
 .python-version
 
-# --- Bytecode y caché de Python ---
+# --- Python bytecode and caches ---
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
 .Python
 
-# --- Empaquetado / distribución ---
+# --- Packaging / distribution ---
 build/
 dist/
 *.egg-info/
@@ -20,7 +20,7 @@ dist/
 *.egg
 pip-wheel-metadata/
 
-# --- Cachés de herramientas de desarrollo ---
+# --- Developer tool caches ---
 .pytest_cache/
 .pytest_tmp/
 .mypy_cache/
@@ -31,7 +31,7 @@ pip-wheel-metadata/
 htmlcov/
 .ipynb_checkpoints/
 
-# --- Artifacts de trabajo de preimpresión (salidas temporales) ---
+# --- Prepress work artifacts (temporary outputs) ---
 _test/
 tmp/
 exports/
@@ -41,11 +41,11 @@ _previews/
 ~$*
 ._*
 
-# --- Perfiles ICC descargados (se referencian por ruta, no se versionan) ---
+# --- Downloaded ICC profiles (referenced by path, not versioned) ---
 *.icc
 *.icm
 
-# --- SO / editor ---
+# --- OS / editor ---
 Thumbs.db
 ehthumbs.db
 Desktop.ini
@@ -53,6 +53,6 @@ Desktop.ini
 .idea/
 .vscode/
 
-# --- Nota ---
-# requirements.txt, requirements-dev.txt, README.md, pdf_print_mcp.py y tests/ SÍ se versionan.
-# uv.lock tampoco se ignora (fija las versiones del entorno).
+# --- Note ---
+# requirements.txt, requirements-dev.txt, README.md, pdf_print_mcp.py and tests/ ARE versioned.
+# uv.lock is not ignored either (it pins the environment versions).

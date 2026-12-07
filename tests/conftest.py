@@ -15,6 +15,9 @@ MM = suite.MM_TO_PT
 PT_MM = suite.PT_TO_MM
 PAGE_W_MM, PAGE_H_MM = 148.0, 210.0
 
+TITLE_TEXT = "Title page"
+BODY_TEXT = "Sample body text "
+
 
 def ghostscript_available() -> bool:
     try:
@@ -36,13 +39,13 @@ def sample_pdf(tmp_path):
         )
         page.insert_textbox(
             fitz.Rect(15 * MM, 15 * MM, 130 * MM, 55 * MM),
-            f"Titulo pagina {i}",
+            f"{TITLE_TEXT} {i}",
             fontsize=14,
             color=(1, 1, 1),
         )
         page.insert_textbox(
             fitz.Rect(15 * MM, 70 * MM, 130 * MM, 190 * MM),
-            "Cuerpo de prueba " * 14,
+            BODY_TEXT * 14,
             fontsize=11,
         )
     doc.save(path)
@@ -55,7 +58,7 @@ def single_page_pdf(tmp_path):
     path = str(tmp_path / "single.pdf")
     doc = fitz.open()
     page = doc.new_page(width=85 * MM, height=55 * MM)
-    page.insert_textbox(fitz.Rect(5 * MM, 5 * MM, 80 * MM, 50 * MM), "Tarjeta", fontsize=20)
+    page.insert_textbox(fitz.Rect(5 * MM, 5 * MM, 80 * MM, 50 * MM), "Business card", fontsize=20)
     doc.save(path)
     doc.close()
     return path
@@ -67,7 +70,7 @@ def overprint_pdf(tmp_path):
     path = str(tmp_path / "overprint.pdf")
     doc = fitz.open()
     page = doc.new_page(width=100 * MM, height=100 * MM)
-    page.insert_text((10 * MM, 20 * MM), "Texto", fontsize=8)
+    page.insert_text((10 * MM, 20 * MM), "Body text", fontsize=8)
     page.clean_contents()
 
     gstate_xref = doc.get_new_xref()
@@ -97,7 +100,7 @@ def sample_png(tmp_path):
 
 @pytest.fixture
 def sample_photo(tmp_path):
-    path = str(tmp_path / "foto.png")
+    path = str(tmp_path / "photo.png")
     w, h = 800, 600
     data = bytearray()
     for y in range(h):
